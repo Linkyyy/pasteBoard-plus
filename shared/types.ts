@@ -30,6 +30,22 @@ export interface ClipboardEntry {
   translation?: Translation;
   aiResult?: AiResult;
 }
+export type HistoryCleanupOptions = { includePinned: boolean } & (
+  | { scope: 'all' }
+  | { scope: 'older'; before: number }
+  | { scope: 'kind'; kind: ContentKind }
+);
+export interface HistoryCleanupResult { removed: number; pendingImages: number }
+
+export function matchesHistoryCleanup(entry: ClipboardEntry, options: HistoryCleanupOptions) {
+  if (entry.pinned && !options.includePinned) return false;
+  switch (options.scope) {
+    case 'all': return true;
+    case 'older': return entry.updatedAt < options.before;
+    case 'kind': return entry.kind === options.kind;
+  }
+}
+
 export interface Category { id: string; name: string; color: string }
 export interface Settings {
   shortcut: string;
@@ -73,6 +89,8 @@ export interface ClipboardBridge {
   pin(id: string): Promise<void>;
   remove(id: string): Promise<void>;
   clear(includePinned: boolean): Promise<void>;
+  clearHistory(options: HistoryCleanupOptions): Promise<HistoryCleanupResult>;
+  clearCache(): Promise<{ pendingImages: number }>;
   createCategory(name: string): Promise<void>;
   deleteCategory(id: string): Promise<void>;
   assignCategory(id: string, categoryId: string | null): Promise<void>;

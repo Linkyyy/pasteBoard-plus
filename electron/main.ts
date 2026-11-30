@@ -1,9 +1,9 @@
-import { app, BrowserWindow, clipboard, ClipboardItem, globalShortcut, ipcMain, Menu, nativeImage, safeStorage, screen, Tray } from 'electron';
+import { app, BrowserWindow, clipboard, ClipboardItem, globalShortcut, ipcMain, Menu, nativeImage, safeStorage, screen, session, Tray } from 'electron';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { HistoryStore } from './store';
-import { idSchema, languageSchema, settingsSchema } from './schema';
+import { historyCleanupSchema, idSchema, languageSchema, settingsSchema } from './schema';
 import { TranslationService } from './translation-service';
 import { answerText, translateText } from './translate';
 import { WindowsFocus, type FocusContext } from './windows-focus';
@@ -376,7 +376,25 @@ function registerHandlers() {
     if (aiJob?.sourceId === id || (clipboardAi?.state === 'ready' && clipboardAi.entryId === id)) cancelClipboardAi();
     broadcast();
   });
-  handle('clear', rawAll => { store.clear(z.boolean().parse(rawAll)); cancelClipboardAi(); broadcast(); });
+  handle('clear', rawAll => withClipboard(async () => {
+    store.clear(z.boolean().parse(rawAll));
+    cancelClipboardAi();
+    broadcast();
+  }));
+  handle('clear-history', rawOptions => withClipboard(async () => {
+    const options = historyCleanupSchema.parse(rawOptions);
+    const result = store.clearHistory(options);
+    if (options.scope === 'all' || (aiJob && !store.get(aiJob.sourceId))
+      || (clipboardAi?.state === 'ready' && !store.get(clipboardAi.entryId))) cancelClipboardAi();
+    broadcast();
+    return result;
+  }));
+  handle('clear-cache', async () => {
+    const appSession = session.defaultSession;
+    await Promise.all([appSession.clearCache(), appSession.clearCodeCaches({})]);
+    translations.clearCache();
+    return { pendingImages: store.clearPendingImages() };
+  });
   handle('create-category', rawName => { store.createCategory(z.string().parse(rawName)); broadcast(); });
   handle('delete-category', rawId => { store.deleteCategory(idSchema.parse(rawId)); broadcast(); });
   handle('assign-category', (rawId, rawCategoryId) => { store.assignCategory(idSchema.parse(rawId), idSchema.nullable().parse(rawCategoryId)); broadcast(); });

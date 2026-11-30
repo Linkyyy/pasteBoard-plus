@@ -18,6 +18,7 @@ const bridge: ClipboardBridge = {
   copyTranslation: id => invoke('copy-translation', id),
   paste: (id, translated = false) => invoke('paste', id, translated),
   pin: id => invoke('pin', id), remove: id => invoke('remove', id), clear: all => invoke('clear', all),
+  clearHistory: options => invoke('clear-history', options), clearCache: () => invoke('clear-cache'),
   createCategory: name => invoke('create-category', name), deleteCategory: id => invoke('delete-category', id),
   assignCategory: (id, categoryId) => invoke('assign-category', id, categoryId),
   saveSettings: settings => invoke('settings', settings), translate: (id, language) => invoke('translate', id, language),

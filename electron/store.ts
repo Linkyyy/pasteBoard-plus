@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileS
 import { join } from 'node:path';
 import { z } from 'zod';
 import { classify } from '../shared/classify';
-import { DEFAULT_SETTINGS, type AiResult, type Category, type ClipboardEntry, type Settings, type Translation } from '../shared/types';
-import { settingsSchema } from './schema';
+import { DEFAULT_SETTINGS, matchesHistoryCleanup, type AiResult, type ClipboardEntry, type HistoryCleanupOptions, type HistoryCleanupResult, type Settings, type Translation } from '../shared/types';
+import { idSchema, settingsSchema } from './schema';
 
 const entrySchema = z.object({
   id: z.string().uuid(), kind: z.enum(['text', 'image', 'url', 'path', 'code']),
@@ -19,9 +19,10 @@ const dataSchema = z.object({
   version: z.literal(1), entries: z.array(entrySchema),
   categories: z.array(z.object({ id: z.string().uuid(), name: z.string().min(1).max(24), color: z.string() })).max(30),
   settings: settingsSchema.omit({ apiKey: true, clearApiKey: true }), encryptedKey: z.string().max(20_000).optional(),
+  pendingImageDeletes: z.array(idSchema).default([]),
 });
 type StoredEntry = ClipboardEntry & { hash: string };
-type Data = { version: 1; entries: StoredEntry[]; categories: Category[]; settings: Settings; encryptedKey?: string };
+type Data = z.infer<typeof dataSchema>;
 
 export class HistoryStore {
   private file: string;
@@ -33,7 +34,7 @@ export class HistoryStore {
     this.imageDir = join(directory, 'images');
     mkdirSync(this.imageDir, { recursive: true, mode: 0o700 });
     this.file = join(directory, 'history.json');
-    this.data = { version: 1, entries: [], categories: [], settings: { ...DEFAULT_SETTINGS } };
+    this.data = { version: 1, entries: [], categories: [], settings: { ...DEFAULT_SETTINGS }, pendingImageDeletes: [] };
     if (existsSync(this.file)) {
       try {
         const raw = JSON.parse(readFileSync(this.file, 'utf8'));
@@ -101,9 +102,12 @@ export class HistoryStore {
     return entry.id;
   }
   private deleteImage(entry: StoredEntry) {
-    if (entry.kind === 'image') {
-      const path = join(this.imageDir, `${entry.id}.png`);
-      if (existsSync(path)) unlinkSync(path);
+    if (entry.kind === 'image') this.deleteImageFile(entry.id);
+  }
+  private deleteImageFile(id: string) {
+    try { unlinkSync(join(this.imageDir, `${id}.png`)); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
   }
   private trimEntries(data: Data) {
@@ -127,8 +131,35 @@ export class HistoryStore {
   recordCopy(id: string) { this.require(id).copyCount++; this.save(); }
   remove(id: string) { const entry = this.require(id); this.deleteImage(entry); this.data.entries = this.data.entries.filter(item => item.id !== id); this.save(); }
   clear(includePinned: boolean) {
-    for (const entry of [...this.data.entries]) if (includePinned || !entry.pinned) { this.deleteImage(entry); }
-    this.data.entries = includePinned ? [] : this.data.entries.filter(entry => entry.pinned); this.save();
+    const result = this.clearHistory({ scope: 'all', includePinned });
+    if (result.pendingImages) this.warning = '部分已清理记录的原图暂未删除，可重试清理应用缓存。';
+  }
+  clearHistory(options: HistoryCleanupOptions): HistoryCleanupResult {
+    const pendingImageDeletes = [...this.data.pendingImageDeletes];
+    const entries = this.data.entries.filter(entry => {
+      if (!matchesHistoryCleanup(entry, options)) return true;
+      if (entry.kind === 'image') pendingImageDeletes.push(entry.id);
+      return false;
+    });
+    const removed = this.data.entries.length - entries.length;
+    if (removed) {
+      // Commit the history and the list of files to delete before unlinking any originals.
+      const next = { ...this.data, entries, pendingImageDeletes };
+      this.save(next);
+      this.data = next;
+    }
+    return { removed, pendingImages: this.clearPendingImages() };
+  }
+  clearPendingImages() {
+    if (!this.data.pendingImageDeletes.length) return 0;
+    const activeIds = new Set(this.data.entries.map(entry => entry.id));
+    this.data.pendingImageDeletes = this.data.pendingImageDeletes.filter(id => {
+      if (activeIds.has(id)) return false;
+      try { this.deleteImageFile(id); return false; }
+      catch { return true; }
+    });
+    // The next save drops completed deletions. Retrying an already absent file is safe.
+    return this.data.pendingImageDeletes.length;
   }
   require(id: string) { const entry = this.get(id); if (!entry) throw new Error('这条记录已不存在。'); return entry; }
   readImage(id: string) { if (this.require(id).kind !== 'image') throw new Error('这条记录不是图片。'); return readFileSync(join(this.imageDir, `${id}.png`)); }

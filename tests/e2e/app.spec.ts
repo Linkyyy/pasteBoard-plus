@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { ClipboardEntry } from '../../shared/types';
 
 test('empty state, examples, filtering, search, view switching and category assignment', async ({ page }) => {
   test.setTimeout(60_000);
@@ -53,6 +54,67 @@ test('settings records shortcut and clear keeps pinned entries by default', asyn
   await expect(page.getByTestId('entry-card')).toHaveCount(2);
   await page.getByRole('button', { name: /^置顶收藏\s*2$/ }).click();
   await expect(page.getByTestId('entry-card')).toHaveCount(2);
+});
+
+test('cleanup previews and persists time and type scopes while keeping pins and settings', async ({ page }) => {
+  await page.goto('/');
+  const manage = page.getByRole('button', { name: '管理记录', exact: true });
+  await manage.click();
+  await page.getByRole('button', { name: '体验示例' }).click();
+  await expect(page.getByTestId('entry-card')).toHaveCount(9);
+  await page.evaluate(() => {
+    const key = 'pasteboard-plus-preview-v1';
+    const saved = JSON.parse(localStorage.getItem(key)!) as { entries: ClipboardEntry[] };
+    for (const entry of saved.entries) {
+      if (entry.kind === 'code' || (entry.kind === 'url' && entry.pinned)) entry.updatedAt -= 40 * 86_400_000;
+    }
+    localStorage.setItem(key, JSON.stringify(saved));
+  });
+  await page.reload();
+  await manage.click();
+
+  const dialog = page.getByRole('dialog', { name: '清理缓存与历史' });
+  const mode = dialog.getByLabel('清理方式');
+  const confirm = dialog.getByRole('button', { name: '确认清理' });
+  await page.getByRole('button', { name: /^偏好设置/ }).click();
+  await page.getByLabel('历史记录容量').selectOption('500');
+  await page.getByRole('button', { name: '清理缓存', exact: true }).click();
+  await expect(mode).toHaveValue('cache');
+  await confirm.click();
+  await expect(page.getByRole('status')).toContainText('应用缓存已清理');
+  await expect(page.getByLabel('历史记录容量')).toHaveValue('500');
+  await page.getByRole('button', { name: '保存设置', exact: true }).click();
+  await expect(page.getByTestId('entry-card')).toHaveCount(9);
+
+  async function openHistoryCleanup() {
+    await page.getByLabel('更多操作').click();
+    await page.getByRole('button', { name: '清理历史记录', exact: true }).click();
+  }
+  await openHistoryCleanup();
+  await mode.selectOption('older');
+  await dialog.getByLabel('距最近一次记录超过').selectOption('90');
+  await expect(confirm).toBeDisabled();
+  await dialog.getByLabel('距最近一次记录超过').selectOption('30');
+  await expect(dialog.getByText('将永久删除 1 条历史记录。')).toBeVisible();
+  const includePinned = dialog.getByRole('checkbox');
+  await includePinned.check();
+  await expect(dialog.getByText('将永久删除 2 条历史记录。')).toBeVisible();
+  await includePinned.uncheck();
+  await confirm.click();
+  await expect(page.getByTestId('entry-card')).toHaveCount(8);
+
+  await openHistoryCleanup();
+  await mode.selectOption('kind');
+  await dialog.getByLabel('记录类型').selectOption('image');
+  await expect(dialog.getByText('将永久删除 1 条历史记录。')).toBeVisible();
+  await confirm.click();
+  await page.reload();
+  await manage.click();
+  await expect(page.getByTestId('entry-card')).toHaveCount(7);
+  await expect(page.getByRole('button', { name: /^置顶收藏\s*2$/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^工作灵感\s*2$/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^图片\s*0$/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^代码\s*0$/ })).toBeVisible();
 });
 
 test('the typing shortcut preserves ordinary paste and can be customized separately', async ({ page }) => {

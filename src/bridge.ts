@@ -1,7 +1,7 @@
 import { classify } from '../shared/classify';
 import { shortcutProblem } from '../shared/shortcuts';
 import { LocalDictionary, type DictionaryData } from '../shared/local-dictionary';
-import { DEFAULT_SETTINGS, type ClipboardBridge, type ClipboardEntry, type Snapshot } from '../shared/types';
+import { DEFAULT_SETTINGS, matchesHistoryCleanup, type ClipboardBridge, type ClipboardEntry, type HistoryCleanupOptions, type Snapshot } from '../shared/types';
 
 declare global { interface Window { pasteboard?: ClipboardBridge } }
 
@@ -9,8 +9,9 @@ function createBrowserBridge(): ClipboardBridge {
   const key = 'pasteboard-plus-preview-v1';
   const platform = /Mac/.test(navigator.platform) ? 'darwin' : 'win32';
   let dictionary: Promise<LocalDictionary> | undefined;
-  async function getDictionary() {
-    return dictionary ??= fetch('./vocabulary/typelingo.json.gz').then(async response => {
+  function getDictionary() {
+    if (dictionary) return dictionary;
+    const loading: Promise<LocalDictionary> = fetch('./vocabulary/typelingo.json.gz').then(async response => {
       if (!response.ok) throw new Error('本地词库加载失败。');
       const bytes = new Uint8Array(await response.arrayBuffer());
       // Static servers may already decode .gz responses via Content-Encoding.
@@ -18,7 +19,12 @@ function createBrowserBridge(): ClipboardBridge {
         ? await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json() as DictionaryData
         : JSON.parse(new TextDecoder().decode(bytes)) as DictionaryData;
       return new LocalDictionary(data);
-    }).catch(() => { dictionary = undefined; throw new Error('本地词库加载失败，请重试或重新打开应用。'); });
+    }).catch(() => {
+      if (dictionary === loading) dictionary = undefined;
+      throw new Error('本地词库加载失败，请重试或重新打开应用。');
+    });
+    dictionary = loading;
+    return loading;
   }
   let state: Snapshot = { windowMode: 'compact', entries: [], categories: [], settings: { ...DEFAULT_SETTINGS }, hasApiKey: false, keyStorage: 'session', shortcutRegistered: false, typingShortcutRegistered: false, warning: null };
   try {
@@ -29,11 +35,18 @@ function createBrowserBridge(): ClipboardBridge {
     }
   } catch { /* Start a new browser preview if local storage is unavailable. */ }
   const callbacks = new Set<(snapshot: Snapshot) => void>();
-  const changed = () => {
-    const { entries, categories, settings } = state;
+  const changed = (next = state) => {
+    const { entries, categories, settings } = next;
     try { localStorage.setItem(key, JSON.stringify({ entries, categories, settings })); } catch { throw new Error('浏览器存储空间不足，请清理部分历史。'); }
+    state = next;
     callbacks.forEach(callback => callback(structuredClone(state)));
   };
+  function clearHistory(options: HistoryCleanupOptions) {
+    const entries = state.entries.filter(entry => !matchesHistoryCleanup(entry, options));
+    const removed = state.entries.length - entries.length;
+    if (removed) changed({ ...state, entries });
+    return { removed, pendingImages: 0 };
+  }
   const requireEntry = (id: string) => { const entry = state.entries.find(entry => entry.id === id); if (!entry) throw new Error('记录不存在。'); return entry; };
   const addText = (content: string) => {
     if (!content.trim()) return false;
@@ -69,7 +82,9 @@ function createBrowserBridge(): ClipboardBridge {
     async copyTranslation(id) { const entry = requireEntry(id); if (entry.translation) await navigator.clipboard.writeText(entry.translation.text); },
     async pin(id) { const entry = requireEntry(id); entry.pinned = !entry.pinned; changed(); },
     async remove(id) { state.entries = state.entries.filter(entry => entry.id !== id); changed(); },
-    async clear(all) { state.entries = all ? [] : state.entries.filter(entry => entry.pinned); changed(); },
+    async clear(includePinned) { clearHistory({ scope: 'all', includePinned }); },
+    async clearHistory(options) { return clearHistory(options); },
+    async clearCache() { dictionary = undefined; return { pendingImages: 0 }; },
     async createCategory(name) {
       const value = name.trim();
       if (!value || value.length > 24) throw new Error('分类名称需要 1–24 个字符。');
@@ -95,7 +110,7 @@ function createBrowserBridge(): ClipboardBridge {
       if (entry.kind === 'image') throw new Error('图片暂不支持 OCR 翻译。');
       const result = (await getDictionary()).lookup(entry.content, target, state.settings.sourceLanguage);
       if (!result) throw new Error('本地词库未命中，或该词条有歧义。可在桌面设置中配置 AI API。');
-      entry.translation = result; changed(); return result;
+      requireEntry(id).translation = result; changed(); return result;
     },
     async getImage(id) { return requireEntry(id).image?.thumbnail || ''; },
     async windowAction() { /* No operating system window in the browser preview. */ },

@@ -4,7 +4,7 @@ import { bridge } from './bridge';
 import CompactBoard from './CompactBoard';
 import AiSettings from './AiSettings';
 import { titleOf } from '../shared/classify';
-import { DEFAULT_SETTINGS, LANGUAGES, type ClipboardEntry, type ContentKind, type Language, type SettingsInput, type Snapshot } from '../shared/types';
+import { DEFAULT_SETTINGS, KINDS, LANGUAGES, matchesHistoryCleanup, type ClipboardEntry, type ContentKind, type HistoryCleanupOptions, type Language, type SettingsInput, type Snapshot } from '../shared/types';
 
 const kindLabels: Record<ContentKind, string> = { text: '文本', image: '图片', url: '链接', path: '文件路径', code: '代码' };
 const kindIcons = { text: AlignLeft, image: ImageIcon, url: Globe2, path: FolderOpen, code: Code2 };
@@ -45,28 +45,114 @@ function WindowHeader({ title, onBack, backLabel, search, onSearch, searchLabel,
 }) {
   return <header className="fluent-window-caption"><div className="fluent-window-label"><button onClick={onBack} aria-label={backLabel}><ArrowLeft size={18} /></button><span>{title}</span></div><div className="fluent-window-search"><Search size={17} /><input ref={inputRef} aria-label={searchLabel} placeholder={placeholder} value={search} onChange={event => onSearch(event.target.value)} />{search && <button onClick={() => onSearch('')} aria-label={settings ? '清空设置搜索' : '清空搜索'}><X size={15} /></button>}</div><div className="fluent-window-controls">{bridge.isDesktop ? <div className="window-actions"><button onClick={() => void bridge.windowAction('minimize')} aria-label="最小化窗口"><Minus size={15} /></button><button onClick={() => void bridge.windowAction('maximize')} aria-label="最大化窗口"><Maximize2 size={13} /></button><button onClick={() => settings ? onBack() : void bridge.windowAction('hide')} aria-label={settings ? '关闭设置' : '收起到托盘'}><X size={18} /></button></div> : <span className="fluent-preview-tag">浏览器预览</span>}</div></header>;
 }
-function Modal({ title, subtitle, children, onClose, wide = false }: { title: string; subtitle?: string; children: ReactNode; onClose(): void; wide?: boolean }) {
+function Modal({ title, subtitle, children, onClose, wide = false, className = '', busy = false }: {
+  title: string; subtitle?: string; children: ReactNode; onClose(): void; wide?: boolean; className?: string; busy?: boolean;
+}) {
   const container = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
-  close.current = onClose;
+  close.current = () => { if (!busy) onClose(); };
   useEffect(() => {
     const previous = document.activeElement as HTMLElement;
-    const focusable = () => Array.from(container.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input, select, textarea, [tabindex="0"]') || []);
+    const focusable = () => Array.from(container.current?.querySelectorAll<HTMLElement>(':is(button, input, select, textarea, [tabindex="0"]):not(:disabled)') || []);
     (container.current?.querySelector<HTMLElement>('input, select, textarea') || focusable()[0])?.focus();
     function onKey(event: KeyboardEvent) {
       if (event.key === 'Escape') { event.preventDefault(); close.current(); }
       if (event.key === 'Tab') {
         const items = focusable(); const first = items[0]; const last = items.at(-1);
-        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+        if (!first) { event.preventDefault(); container.current?.focus(); }
+        else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
       }
     }
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('keydown', onKey); previous?.focus(); };
   }, []);
-  return <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}><div ref={container} className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
-    <div className="modal-heading"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div><button className="icon-button" onClick={onClose} aria-label="关闭弹窗"><X size={20} /></button></div>{children}
+  return <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) close.current(); }}><div ref={container} className={`modal${wide ? ' wide' : ''} ${className}`} role="dialog" aria-modal="true" aria-label={title} aria-busy={busy || undefined} tabIndex={-1}>
+    <div className="modal-heading"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div><button className="icon-button" disabled={busy} onClick={onClose} aria-label="关闭弹窗"><X size={20} /></button></div>{children}
   </div></div>;
+}
+
+type CleanupMode = HistoryCleanupOptions['scope'] | 'cache';
+
+function CleanupModal({ entries, initialMode, onClose, onNotify }: {
+  entries: ClipboardEntry[]; initialMode: CleanupMode; onClose(): void; onNotify(message: string, error?: boolean): void;
+}) {
+  const [mode, setMode] = useState(initialMode);
+  const [kind, setKind] = useState<ContentKind>('image');
+  const [days, setDays] = useState(30);
+  const [openedAt] = useState(Date.now);
+  const [includePinned, setIncludePinned] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [error, setError] = useState('');
+  const before = openedAt - days * 86_400_000;
+  const { options, count } = useMemo(() => {
+    let options: HistoryCleanupOptions = { scope: 'all', includePinned };
+    if (mode === 'older') options = { scope: 'older', before, includePinned };
+    if (mode === 'kind') options = { scope: 'kind', kind, includePinned };
+    const count = mode === 'cache' ? 0 : entries.filter(entry => matchesHistoryCleanup(entry, options)).length;
+    return { options, count };
+  }, [entries, mode, before, kind, includePinned]);
+
+  async function clear() {
+    setClearing(true);
+    setError('');
+    try {
+      let message = '应用缓存已清理';
+      let pendingImages: number;
+      if (mode === 'cache') {
+        ({ pendingImages } = await bridge.clearCache());
+      } else {
+        const result = await bridge.clearHistory(options);
+        message = result.removed ? `已清理 ${result.removed} 条历史记录` : '没有符合条件的历史记录';
+        pendingImages = result.pendingImages;
+      }
+      onClose();
+      onNotify(pendingImages ? `${message}。${pendingImages} 张原图暂未删除，可重试清理应用缓存。` : message, pendingImages > 0);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : '清理失败，请重试。');
+    } finally {
+      setClearing(false);
+    }
+  }
+
+  return <Modal title="清理缓存与历史" className="cleanup-modal" busy={clearing} onClose={onClose}>
+    <div className="modal-body cleanup-fields">
+      <div>
+        <label className="field-label" htmlFor="cleanup-mode">清理方式</label>
+        <select id="cleanup-mode" value={mode} disabled={clearing} onChange={event => { setMode(event.target.value as CleanupMode); setError(''); }}>
+          <option value="cache">仅清理应用缓存</option>
+          <option value="all">清理全部历史</option>
+          <option value="older">按时间清理历史</option>
+          <option value="kind">按类型清理历史</option>
+        </select>
+      </div>
+      {mode === 'older' && <div>
+        <label className="field-label" htmlFor="cleanup-age">距最近一次记录超过</label>
+        <select id="cleanup-age" value={days} disabled={clearing} onChange={event => setDays(Number(event.target.value))}>
+          {[7, 30, 90].map(value => <option key={value} value={value}>{value} 天</option>)}
+        </select>
+      </div>}
+      {mode === 'kind' && <div>
+        <label className="field-label" htmlFor="cleanup-kind">记录类型</label>
+        <select id="cleanup-kind" value={kind} disabled={clearing} onChange={event => setKind(event.target.value as ContentKind)}>
+          {KINDS.map(value => <option key={value} value={value}>{kindLabels[value]}</option>)}
+        </select>
+      </div>}
+      {mode === 'cache' ? <p className="field-help">
+        {bridge.isDesktop ? '清理应用的网络资源、脚本和词库缓存。' : '释放已加载的词库缓存。'}下次查词时会重新加载词库。
+      </p> : <>
+        <label className="checkbox-label"><input type="checkbox" checked={includePinned} disabled={clearing} onChange={event => setIncludePinned(event.target.checked)} />同时清理符合条件的置顶记录</label>
+        <p className="field-help" aria-live="polite">{count ? `将永久删除 ${count} 条历史记录。` : '没有符合条件的历史记录。'}</p>
+      </>}
+      {error && <div className="form-error" role="alert">{error}</div>}
+    </div>
+    <div className="modal-footer">
+      <button className="button secondary" disabled={clearing} onClick={onClose}>取消</button>
+      <button className={`button ${mode === 'cache' ? 'primary' : 'destructive'}`} disabled={clearing || (mode !== 'cache' && count === 0)} onClick={() => void clear()}>
+        {clearing && <LoaderCircle size={15} className="spin" />}确认清理
+      </button>
+    </div>
+  </Modal>;
 }
 
 function EntryCard({ entry, selected, layout, onSelect, onCopy, onPin, categoryName }: { entry: ClipboardEntry; selected: boolean; layout: string; onSelect(): void; onCopy(): void; onPin(): void; categoryName?: string }) {
@@ -82,22 +168,23 @@ function EntryCard({ entry, selected, layout, onSelect, onCopy, onPin, categoryN
   </article>;
 }
 
-function SettingsModal({ snapshot, initialTab, onClose, onSaved }: { snapshot: Snapshot; initialTab: 'general' | 'ai'; onClose(): void; onSaved(message: string): void }) {
+function SettingsModal({ snapshot, initialTab, onClose, onNotify }: { snapshot: Snapshot; initialTab: 'general' | 'ai'; onClose(): void; onNotify(message: string, error?: boolean): void }) {
   const [tab, setTab] = useState(initialTab);
   const [input, setInput] = useState<SettingsInput>({ ...snapshot.settings });
   const [customCapacity, setCustomCapacity] = useState(![0,50,100,300,500,1000,10000,100000].includes(snapshot.settings.historyLimit));
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [settingsSearch, setSettingsSearch] = useState('');
-  useEffect(() => { const listener = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); }; window.addEventListener('keydown', listener); return () => window.removeEventListener('keydown', listener); }, [onClose]);
+  const [cleanupOpen, setCleanupOpen] = useState(false);
+  useEffect(() => { const listener = (event: KeyboardEvent) => { if (event.key === 'Escape' && !cleanupOpen) onClose(); }; window.addEventListener('keydown', listener); return () => window.removeEventListener('keydown', listener); }, [onClose, cleanupOpen]);
   async function save() {
     setSaving(true); setError('');
-    try { await bridge.saveSettings(input); onSaved('设置已保存'); onClose(); }
+    try { await bridge.saveSettings(input); onNotify('设置已保存'); onClose(); }
     catch (error) { setError(error instanceof Error ? error.message : '保存失败'); }
     finally { setSaving(false); }
   }
-  return <div className="fluent-settings" role="dialog" aria-label="偏好设置" aria-modal="true">
-    <WindowHeader title="设置" onBack={onClose} backLabel="关闭弹窗" settings search={settingsSearch} searchLabel="搜索设置" placeholder="查找设置" onSearch={query => { setSettingsSearch(query); if (/ai|api|作答|翻译|语言|词库|模型|密钥|deepseek|openai/i.test(query)) setTab('ai'); else if (/快捷|逐字|输入|历史|记录|图片|字体|粘贴|常规/i.test(query)) setTab('general'); }} />
+  return <><div className="fluent-settings" role="dialog" aria-label="偏好设置" aria-modal="true" inert={cleanupOpen}>
+    <WindowHeader title="设置" onBack={onClose} backLabel="关闭弹窗" settings search={settingsSearch} searchLabel="搜索设置" placeholder="查找设置" onSearch={query => { setSettingsSearch(query); if (/ai|api|作答|翻译|语言|词库|模型|密钥|deepseek|openai/i.test(query)) setTab('ai'); else if (/快捷|逐字|输入|历史|记录|图片|字体|粘贴|常规|缓存|清理/i.test(query)) setTab('general'); }} />
     <div className="fluent-settings-layout"><aside className="fluent-settings-nav"><div className="fluent-settings-profile"><img src="./icon.svg" alt="" /><div><strong>我的剪贴板</strong><span>PasteBoard Plus · 本机</span></div></div><button className={tab === 'general' ? 'active' : ''} onClick={() => { setTab('general'); setSettingsSearch(''); }}><Settings2 size={19} />常规与历史</button><button className={tab === 'ai' ? 'active' : ''} onClick={() => { setTab('ai'); setSettingsSearch(''); }}><Sparkles size={19} />翻译与词库</button><button onClick={onClose}><Clipboard size={19} />返回剪贴板</button><div className="fluent-settings-nav-footer"><ShieldCheck size={17} /><span>历史在本机保存<br />中英日本地词库已内置</span></div></aside><main className="fluent-settings-main"><div className="fluent-settings-page-title"><h1>{tab === 'general' ? '常规与历史' : '翻译与词库'}</h1><p>{tab === 'general' ? '自定义剪贴板的显示、快捷键和记录方式。' : '设置作答、自动翻译和离线词库。'}</p></div>
     <div className="settings-body">{tab === 'general' ? <>
       <div className="settings-section-title"><Keyboard size={18} /><div><h3>随时，唤起灵感</h3><p>在任何应用中，按下快捷键打开或收起剪贴板。</p></div></div>
@@ -112,6 +199,10 @@ function SettingsModal({ snapshot, initialTab, onClose, onSaved }: { snapshot: S
       </>}
       {!bridge.isDesktop && <div className="inline-note"><Globe2 size={16} /> 浏览器预览不注册系统快捷键；桌面版支持全局唤出和自动记录。</div>}
       <div className="field-row"><div><label htmlFor="history-limit" className="field-label">历史记录容量</label><p className="field-help">默认无限条；自定义为 0 表示不限制。有限容量下会保留置顶。</p></div><div className="capacity-controls"><select id="history-limit" value={customCapacity ? 'custom' : input.historyLimit} onChange={event => { const custom = event.target.value === 'custom'; setCustomCapacity(custom); if (!custom) setInput({ ...input, historyLimit: Number(event.target.value) }); }}>{[0,50,100,300,500,1000,10000,100000].map(n => <option key={n} value={n}>{n === 0 ? '无限制（默认）' : `${n} 条`}</option>)}<option value="custom">自定义</option></select>{customCapacity && <input type="number" min="0" step="1" aria-label="自定义历史条数" value={input.historyLimit} onChange={event => setInput({ ...input, historyLimit: Number(event.target.value) })} />}</div></div>
+      <div className="field-row">
+        <div><div className="field-label">缓存与历史</div><p className="field-help">清理临时缓存，或选择要删除的剪贴板记录。</p></div>
+        <button className="button secondary" disabled={saving} onClick={() => setCleanupOpen(true)}><Trash2 size={15} />清理缓存</button>
+      </div>
       <div className="field-row"><div><label className="field-label" htmlFor="capture-enabled">自动记录剪贴板</label><p className="field-help">只在本机保存；被来源应用标记为敏感的内容会跳过。</p></div><button id="capture-enabled" role="switch" aria-checked={input.captureEnabled} className={`toggle ${input.captureEnabled ? 'on' : ''}`} onClick={() => setInput({ ...input, captureEnabled: !input.captureEnabled })}><span /></button></div>
       <div className="field-row"><div><label className="field-label" htmlFor="capture-images">记录图片</label><p className="field-help">默认关闭；开启后保存新复制的图片原图，不限制大小。</p></div><button id="capture-images" role="switch" aria-checked={input.captureImages} className={`toggle ${input.captureImages ? 'on' : ''}`} onClick={() => setInput({ ...input, captureImages: !input.captureImages })}><span /></button></div>
       <p className="field-help">文件及文件路径不会加入新的剪贴板历史。</p>
@@ -119,7 +210,7 @@ function SettingsModal({ snapshot, initialTab, onClose, onSaved }: { snapshot: S
       <div className="field-row"><div><label className="field-label" htmlFor="font-size">文字大小</label><p className="field-help">调整小窗口词条文字，让内容更清晰。</p></div><select id="font-size" value={input.fontSize} onChange={event => setInput({ ...input, fontSize: Number(event.target.value) as 14 | 16 | 18 })}><option value="14">标准 · 14</option><option value="16">较大 · 16</option><option value="18">大 · 18</option></select></div>
     </> : <AiSettings input={input} snapshot={snapshot} onChange={setInput} />}{error && <div className="form-error" role="alert">{error}</div>}</div>
     <div className="modal-footer fluent-settings-footer"><span><ShieldCheck size={14} /> 手动翻译支持本地词库</span><button className="button secondary" onClick={onClose}>取消</button><button className="button primary" disabled={saving} onClick={() => void save()}>{saving && <LoaderCircle size={15} className="spin" />}保存设置</button></div></main></div>
-  </div>;
+  </div>{cleanupOpen && <CleanupModal entries={snapshot.entries} initialMode="cache" onClose={() => setCleanupOpen(false)} onNotify={onNotify} />}</>;
 }
 
 export default function App() {
@@ -138,7 +229,6 @@ export default function App() {
   const [categoryName, setCategoryName] = useState('');
   const [categoryError, setCategoryError] = useState('');
   const [clearModal, setClearModal] = useState(false);
-  const [clearPinned, setClearPinned] = useState(false);
   const [deleteCategoryModal, setDeleteCategoryModal] = useState(false);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -215,7 +305,7 @@ export default function App() {
   const navItem = (id: string, label: string, icon: ReactNode, count?: number) => <button key={id} className={`nav-item ${filter === id ? 'active' : ''}`} onClick={() => changeFilter(id)}><span className="nav-icon">{icon}</span><span>{label}</span><span className="nav-count">{count ?? ''}</span></button>;
 
   if (snapshot.windowMode === 'compact') return <><CompactBoard snapshot={snapshot} onManage={id => void openManager(id)} onSettings={tab => void openCompactSettings(tab)} onError={message => notify(message, true)} />{toast && <div className={`toast ${toast.error ? 'error' : ''}`} role={toast.error ? 'alert' : 'status'}>{toast.message}<button aria-label="关闭提示" onClick={() => setToast(null)}><X size={14} /></button></div>}</>;
-  if (settingsTab) return <><SettingsModal snapshot={snapshot} initialTab={settingsTab} onClose={closeSettings} onSaved={message => notify(message)} />{toast && <div className={`toast ${toast.error ? 'error' : ''}`} role={toast.error ? 'alert' : 'status'}>{toast.message}<button aria-label="关闭提示" onClick={() => setToast(null)}><X size={14} /></button></div>}</>;
+  if (settingsTab) return <><SettingsModal snapshot={snapshot} initialTab={settingsTab} onClose={closeSettings} onNotify={notify} />{toast && <div className={`toast ${toast.error ? 'error' : ''}`} role={toast.error ? 'alert' : 'status'}>{toast.message}<button aria-label="关闭提示" onClick={() => setToast(null)}><X size={14} /></button></div>}</>;
   return <div className="application fluent-manager">
     <WindowHeader title="剪贴板" onBack={() => void run(() => bridge.setWindowMode('compact'))} backLabel="返回小窗口" search={search} onSearch={setSearch} searchLabel="搜索历史记录" placeholder="搜索内容、链接或译文…" inputRef={searchRef} />
     <div className="workspace">
@@ -230,7 +320,16 @@ export default function App() {
       </aside>
 
       <main className="main-panel"><div className="main-heading"><div className="breadcrumb">工作空间 <ChevronRight size={12} /> 剪贴板</div><div className="heading-row"><div><h1>{filterLabel}<span className="heading-count">{filtered.length}</span></h1><p>留住刚刚复制的，也留住转瞬即逝的灵感。</p></div><button className="button secondary capture-button" onClick={() => void run(async () => { const result = await bridge.capture(); notify(result.message); })}><Plus size={16} /> 捕获剪贴板</button></div>
-        <div className="toolbar"><span className="manager-toolbar-label">历史记录 <span>· {filtered.length} 条</span></span><div className="layout-switch"><button className={layout === 'grid' ? 'active' : ''} onClick={() => setLayout('grid')} aria-label="网格视图"><LayoutGrid size={16} /></button><button className={layout === 'list' ? 'active' : ''} onClick={() => setLayout('list')} aria-label="列表视图"><List size={17} /></button></div><details className="more-menu"><summary aria-label="更多操作"><MoreHorizontal size={20} /></summary><div><button onClick={() => { setClearModal(true); setClearPinned(false); }}><Trash2 size={15} /> 清理历史记录</button>{currentCategory && <button onClick={() => setDeleteCategoryModal(true)}><Tag size={15} /> 删除当前分类</button>}</div></details></div>
+        <div className="toolbar"><span className="manager-toolbar-label">历史记录 <span>· {filtered.length} 条</span></span><div className="layout-switch"><button className={layout === 'grid' ? 'active' : ''} onClick={() => setLayout('grid')} aria-label="网格视图"><LayoutGrid size={16} /></button><button className={layout === 'list' ? 'active' : ''} onClick={() => setLayout('list')} aria-label="列表视图"><List size={17} /></button></div>
+          <details className="more-menu"><summary aria-label="更多操作"><MoreHorizontal size={20} /></summary><div>
+            <button onClick={event => {
+              const menu = event.currentTarget.closest('details');
+              if (menu) { menu.open = false; menu.querySelector('summary')?.focus(); }
+              setClearModal(true);
+            }}><Trash2 size={15} /> 清理历史记录</button>
+            {currentCategory && <button onClick={() => setDeleteCategoryModal(true)}><Tag size={15} /> 删除当前分类</button>}
+          </div></details>
+        </div>
       </div>
         {snapshot.warning && <div className="warning-banner" role="alert">{snapshot.warning}</div>}
         {!bridge.isDesktop && <div className="browser-banner"><Globe2 size={14} /><span>浏览器预览 · 历史仅保存在此浏览器；自动监听和全局快捷键请使用桌面版。</span>{entries.length === 0 && <button onClick={() => void run(() => bridge.loadExamples!())}>查看示例 <ArrowRight size={13} /></button>}</div>}
@@ -252,7 +351,7 @@ export default function App() {
     </div>
     {toast && <div className={`toast ${toast.error ? 'error' : ''}`} role={toast.error ? 'alert' : 'status'}>{toast.error ? <X size={17} /> : <Check size={17} />}<span>{toast.message}</span><button aria-label="关闭提示" onClick={() => setToast(null)}><X size={14} /></button></div>}
     {categoryModal && <Modal title="给灵感一个分类" subtitle="把相关的内容，放在一起。" onClose={() => setCategoryModal(false)}><form onSubmit={event => { event.preventDefault(); void (async () => { try { await bridge.createCategory(categoryName); setCategoryModal(false); setCategoryName(''); notify('新分类已创建'); } catch (error) { setCategoryError(error instanceof Error ? error.message : '创建失败'); } })(); }}><div className="modal-body"><label className="field-label" htmlFor="category-name">分类名称</label><input id="category-name" autoFocus maxLength={24} placeholder="例如：工作灵感、常用资料…" value={categoryName} onChange={event => setCategoryName(event.target.value)} />{categoryError && <div role="alert" className="form-error">{categoryError}</div>}</div><div className="modal-footer"><button type="button" className="button secondary" onClick={() => setCategoryModal(false)}>取消</button><button className="button primary" type="submit" disabled={!categoryName.trim()}><Plus size={15} /> 创建分类</button></div></form></Modal>}
-    {clearModal && <Modal title="清理剪贴板历史？" subtitle="清理后无法恢复。置顶的内容可以继续保留。" onClose={() => setClearModal(false)}><div className="modal-body"><label className="checkbox-label"><input type="checkbox" checked={clearPinned} onChange={event => setClearPinned(event.target.checked)} />同时清理 {pinnedCount} 条置顶记录</label><p className="field-help">将删除 {clearPinned ? entries.length : entries.length - pinnedCount} 条记录及其图片文件。</p></div><div className="modal-footer"><button className="button secondary" onClick={() => setClearModal(false)}>取消</button><button className="button destructive" onClick={() => void run(async () => { await bridge.clear(clearPinned); setClearModal(false); }, '历史记录已清理')}>确认清理</button></div></Modal>}
+    {clearModal && <CleanupModal entries={entries} initialMode="all" onClose={() => setClearModal(false)} onNotify={notify} />}
     {deleteCategoryModal && <Modal title={`删除「${currentCategory?.name || '分类'}」？`} subtitle="分类内的历史记录会保留，并恢复为未分类。" onClose={() => setDeleteCategoryModal(false)}><div className="modal-footer"><button className="button secondary" onClick={() => setDeleteCategoryModal(false)}>取消</button><button className="button destructive" onClick={() => void run(async () => { if (currentCategory) await bridge.deleteCategory(currentCategory.id); changeFilter('all'); setDeleteCategoryModal(false); }, '分类已删除')}>删除分类</button></div></Modal>}
     {imagePreview && <div className="image-lightbox" role="dialog" aria-modal="true" aria-label="图片原图" onClick={() => setImagePreview(null)}><button className="lightbox-close" aria-label="关闭原图" onClick={() => setImagePreview(null)}><X size={24} /></button><img src={imagePreview} alt="剪贴板原图" onClick={event => event.stopPropagation()} /></div>}
   </div>;

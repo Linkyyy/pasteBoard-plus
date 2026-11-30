@@ -2,13 +2,13 @@
 
 给每一次复制，一个好去处。一个类似 Windows + V 的桌面剪贴板，基于 Electron、React 和 TypeScript，主要面向 Windows，也可在 macOS / Linux 上开发运行。
 
-## 下载 v0.1.10
+## 下载 v0.1.11
 
-- Windows x64 安装版支持选择安装位置。[下载 EXE](installers/PasteBoard-Plus-Setup-0.1.10-x64.exe?raw=true)
-- 便携版完整解压后运行 `PasteBoard Plus.exe`。[下载 ZIP](installers/PasteBoard-Plus-0.1.10-win-x64.zip?raw=true)
+- Windows x64 安装版支持选择安装位置。[下载 EXE](installers/PasteBoard-Plus-Setup-0.1.11-x64.exe?raw=true)
+- 便携版完整解压后运行 `PasteBoard Plus.exe`。[下载 ZIP](installers/PasteBoard-Plus-0.1.11-win-x64.zip?raw=true)
 - 下载后可核对文件完整性。[SHA-256 校验文件](installers/SHA256SUMS.txt)
 
-v0.1.10 支持自定义作答提示词。选择「作答」后可填写提示词，留空使用默认提示词。AI 作答和自动翻译可在「设置 → 翻译与词库」开启，生成结果以普通记录加入历史。[项目官网](https://pasteboard-plus.vercel.app/)
+v0.1.11 新增缓存与历史清理。在「设置 → 常规与历史 → 清理缓存」中，可清理应用缓存、按时间或类型清理历史，或清理全部历史。确认前会显示待删除条数，默认保留置顶记录。[项目官网](https://pasteboard-plus.vercel.app/)
 
 安装包通过 Git LFS 存储。可通过上方链接直接获取，或在安装 Git LFS 后随仓库克隆。安装包未签名。Windows 测试覆盖光标定位、普通粘贴以及禁用粘贴时的逐字输入。
 
@@ -63,7 +63,7 @@ npm run dist:win     # Windows x64 安装程序 + 便携 ZIP
 npm run pack         # 当前平台的未压缩应用目录
 ```
 
-Windows 安装程序输出到 `release/PasteBoard-Plus-Setup-0.1.10-x64.exe`，可选择安装位置并创建桌面快捷方式。便携包输出到 `release/PasteBoard-Plus-0.1.10-win-x64.zip`。解压整个 ZIP 后运行 `PasteBoard Plus.exe`。Windows 输入辅助服务使用系统自带的 Windows PowerShell / .NET Framework，无需安装开发 SDK。v0.1.4 修正了自绘输入控件未暴露 Edit / ValuePattern 时误报“未找到原输入框”的判断；仅无法获取精确光标不再阻止粘贴。粘贴前仍检查原窗口、进程及焦点身份，目标改变时拒绝发送。
+Windows 安装程序输出到 `release/PasteBoard-Plus-Setup-0.1.11-x64.exe`，可选择安装位置并创建桌面快捷方式。便携包输出到 `release/PasteBoard-Plus-0.1.11-win-x64.zip`。解压整个 ZIP 后运行 `PasteBoard Plus.exe`。Windows 输入辅助服务使用系统自带的 Windows PowerShell / .NET Framework，无需安装开发 SDK。v0.1.4 修正了自绘输入控件未暴露 Edit / ValuePattern 时误报“未找到原输入框”的判断；仅无法获取精确光标不再阻止粘贴。粘贴前仍检查原窗口、进程及焦点身份，目标改变时拒绝发送。
 
 浏览器预览明确标注其模式：只能在点击「捕获剪贴板」时读取浏览器获准访问的文字，历史保存在此浏览器中。示例须手动载入；不会把示例加入桌面历史。系统全局快捷键、自动监听和 AI 请求由桌面版提供。
 
@@ -100,6 +100,8 @@ AI 模式默认为关闭。启用后，新复制的文字会发送到配置的�
 API 密钥通过 Electron `safeStorage` 使用系统能力加密。系统安全存储不可用（包括 Linux `basic_text` 后端）时，只保存在进程内存，退出后重新输入；不会降级为明文文件。密钥不会暴露给界面快照或保存到源码。历史内容本身为本地明文文件。
 
 历史默认无限条、不自动淘汰；可以在设置中选择预设容量或自定义任意非负整数，0 表示无限。置顶数量没有固定上限，设置有限容量时会保留置顶。记录列表分批显示以减少界面占用，加载更多可访问更早的记录。升级时保留旧历史，旧版默认的 300 条迁移为无限条，其他已选容量继续保留。图片不设文件大小或像素数量上限，原图完整保存，只缩放界面中的缩略图。原始文字上限 100,000 字，AI 每次最多处理 20,000 字，超限文字会提示。程序跳过来源应用标记为敏感的剪贴板内容，部分密码来源可能不提供这类标记。
+
+在「设置 → 常规与历史 → 清理缓存」或管理窗口的「更多操作 → 清理历史记录」中，可清理全部历史、按记录类型清理，或清理最近一次记录距今超过 7、30、90 天的内容。确认前会显示匹配条数，默认保留置顶记录。「仅清理应用缓存」会释放词库内存缓存，桌面版还会清除应用的网络资源和脚本缓存。
 
 文件及文件路径不会加入新历史，也不会被读取、移动或删除。图片记录默认关闭，启用后只记录图片剪贴板内容。链接只作为文字展示，不主动访问网页。
 

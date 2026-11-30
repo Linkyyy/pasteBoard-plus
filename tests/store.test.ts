@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -88,6 +88,62 @@ describe('persistent history', () => {
     expect(store.entries.some(entry => entry.content === 'pinned')).toBe(true);
     store.clear(false); expect(store.entries).toHaveLength(1);
     store.clear(true); expect(store.entries).toHaveLength(0);
+  });
+  it('cleans old or selected kinds of entries and keeps out-of-scope records and pins', () => {
+    const store = new HistoryStore(directory);
+    const before = Date.UTC(2025, 0, 1);
+    const now = vi.spyOn(Date, 'now');
+    try {
+      now.mockReturnValue(before - 1);
+      store.addText('old and unpinned');
+      store.addText('captured again');
+      const pinned = store.addText('old but pinned') as string;
+      store.togglePin(pinned);
+      now.mockReturnValue(before);
+      store.addText('exactly at the cutoff');
+      now.mockReturnValue(before + 1);
+      store.addText('captured again');
+      const image = store.addImage(Buffer.from('unpinned image'), 'thumbnail', 10, 10);
+      const pinnedImage = store.addImage(Buffer.from('pinned image'), 'thumbnail', 10, 10);
+      store.togglePin(pinnedImage);
+
+      expect(store.clearHistory({ scope: 'older', before, includePinned: false })).toEqual({ removed: 1, pendingImages: 0 });
+      expect(store.clearHistory({ scope: 'kind', kind: 'image', includePinned: false })).toEqual({ removed: 1, pendingImages: 0 });
+      expect(readdirSync(join(directory, 'images'))).toEqual([`${pinnedImage}.png`]);
+      const reopened = new HistoryStore(directory);
+      expect(reopened.entries.map(entry => entry.content)).toEqual(['', 'captured again', 'exactly at the cutoff', 'old but pinned']);
+      expect(reopened.get(image)).toBeUndefined();
+      expect(reopened.clearHistory({ scope: 'kind', kind: 'image', includePinned: true }).removed).toBe(1);
+      expect(reopened.get(pinned)?.pinned).toBe(true);
+      expect(readdirSync(join(directory, 'images'))).toEqual([]);
+    } finally {
+      now.mockRestore();
+    }
+  });
+  it('keeps originals on a failed history write and retries pending image deletions after restart', () => {
+    const store = new HistoryStore(directory);
+    const bytes = Buffer.from('image fixture');
+    const id = store.addImage(bytes, 'thumbnail', 10, 10);
+    const options = { scope: 'kind', kind: 'image', includePinned: false } as const;
+    const historyTemp = join(directory, 'history.json.tmp');
+    mkdirSync(historyTemp);
+    expect(() => store.clearHistory(options)).toThrow();
+    expect(store.readImage(id)).toEqual(bytes);
+    expect(new HistoryStore(directory).readImage(id)).toEqual(bytes);
+    rmdirSync(historyTemp);
+
+    const image = join(directory, 'images', `${id}.png`);
+    const held = join(directory, 'held-image.png');
+    renameSync(image, held);
+    mkdirSync(image);
+    expect(store.clearHistory(options)).toEqual({ removed: 1, pendingImages: 1 });
+    rmdirSync(image);
+    renameSync(held, image);
+
+    const reopened = new HistoryStore(directory);
+    expect(reopened.entries).toEqual([]);
+    expect(reopened.clearPendingImages()).toBe(0);
+    expect(readdirSync(join(directory, 'images'))).toEqual([]);
   });
   it('persists original images and deletes files with their entries', () => {
     const store = new HistoryStore(directory); const bytes = Buffer.from('image fixture');

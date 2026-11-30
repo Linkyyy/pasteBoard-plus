@@ -1,7 +1,13 @@
 import { z } from 'zod';
-import { CLIPBOARD_AI_MODES, DEFAULT_SETTINGS } from '../shared/types';
+import { CLIPBOARD_AI_MODES, DEFAULT_SETTINGS, KINDS } from '../shared/types';
 export const idSchema = z.string().uuid();
 export const languageSchema = z.enum(['zh-CN', 'en', 'ja', 'ko', 'de', 'fr']);
+const cleanupOptions = z.object({ includePinned: z.boolean() });
+export const historyCleanupSchema = z.discriminatedUnion('scope', [
+  cleanupOptions.extend({ scope: z.literal('all') }),
+  cleanupOptions.extend({ scope: z.literal('older'), before: z.number().int().nonnegative().safe() }),
+  cleanupOptions.extend({ scope: z.literal('kind'), kind: z.enum(KINDS) }),
+]);
 export const endpointSchema = z.string().trim().url().max(500).refine(value => {
   const url = new URL(value);
   return !url.username && !url.password && !url.search && !url.hash

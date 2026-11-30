@@ -125,12 +125,20 @@
 .fluent-manager .detail-empty h3{color:#444;font-size:14px}
 .fluent-manager .detail-empty p{color:#777;font-size:12px}
 .fluent-manager .detail-empty-feature{color:#647a6d;font-size:11px}
-.fluent-manager .modal{background:#faf8fa;color:#222;border-radius:9px}
-.fluent-manager .modal-heading h2{color:#222}.fluent-manager .modal-heading p{color:#666}
-.fluent-manager .modal-footer{background:#f4f1f3}
-.fluent-manager .field-label,.fluent-manager .checkbox-label{font-size:13px;color:#444}
+.fluent-manager .modal,.cleanup-modal{background:#faf8fa;color:#222;border-radius:9px}
+.fluent-manager .modal-heading h2,.cleanup-modal .modal-heading h2{color:#222}.fluent-manager .modal-heading p{color:#666}
+.fluent-manager .modal-footer,.cleanup-modal .modal-footer{background:#f4f1f3}
+.fluent-manager .field-label,.fluent-manager .checkbox-label,.cleanup-fields .field-label,.cleanup-fields .checkbox-label{font-size:13px;color:#444}
 .fluent-manager .modal input:not([type=checkbox]){background:white;color:#333;box-shadow:0 1px 2px #00000020;font-size:14px}
 .fluent-manager .modal input:focus{box-shadow:0 1px 0 1px #0067c0}
+.cleanup-fields{display:grid;gap:14px}
+.cleanup-fields select{width:100%;height:37px;padding:0 11px;border-radius:6px;background:#fff;color:#333;font-size:13px;box-shadow:0 1px 2px #00000020}
+.cleanup-fields select:focus-visible{outline:2px solid #0067c0;outline-offset:2px}
+.cleanup-fields .checkbox-label input{accent-color:#0067c0}
+.cleanup-fields .field-help{margin:0;color:#555;font-size:12px}
+.cleanup-modal .modal-footer .button{font-size:13px}
+.cleanup-modal .button.primary,.cleanup-modal .button.primary:hover{background:#0067c0}
+.cleanup-modal .button:disabled{opacity:.5;cursor:default}
 @media(min-width:1650px){.fluent-manager .entries.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:1100px){.fluent-manager{--detail:292px}.fluent-manager .main-heading{padding-inline:20px}.fluent-manager .records-scroll{padding-inline:20px}.fluent-manager .detail-panel{margin-right:18px}.fluent-manager .browser-banner{margin-inline:20px}.fluent-manager .heading-row p{max-width:250px;font-size:12px}}
 @media(max-width:900px){.fluent-manager .detail-panel{display:none}.fluent-manager .detail-panel.mobile-open{display:flex;position:fixed;top:56px;right:0;bottom:0;margin:0;width:min(350px,calc(100vw - 20px));border-radius:9px 0 0 0;background:#faf8fa;box-shadow:-8px 0 40px #00000020}.fluent-manager .heading-row p{max-width:none}}

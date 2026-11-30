@@ -367,11 +367,21 @@ try {
   assert.equal(current.entries.find(entry => entry.id === image.id).image.width, 256);
   for (const id of largeImages) assert(current.entries.some(entry => entry.id === id), 'Large original images survive restart');
   if (current.keyStorage === 'session') assert.equal(current.hasApiKey, false);
+  const cache = await page.evaluate(() => window.pasteboard.clearCache());
+  assert.deepEqual(cache, { pendingImages: 0 });
+  assert.deepEqual((await state()).settings, current.settings);
+  assert((await state()).entries.some(entry => entry.id === image.id));
+  await assert.rejects(() => page.evaluate(() => window.pasteboard.clearHistory({ scope: 'kind', kind: '../history.json', includePinned: true })));
+  const images = (await state()).entries.filter(entry => entry.kind === 'image').length;
+  const cleanup = await page.evaluate(() => window.pasteboard.clearHistory({ scope: 'kind', kind: 'image', includePinned: false }));
+  assert.deepEqual(cleanup, { removed: images, pendingImages: 0 });
+  assert.deepEqual(await readdir(join(data, 'images')), []);
+  assert((await state()).entries.some(entry => entry.id === text.id && entry.pinned));
   await page.evaluate(() => window.pasteboard.clear(false));
   assert.equal((await state()).entries.length, 1);
   assert.deepEqual(await readdir(join(data, 'images')), []);
   await page.evaluate(() => window.pasteboard.clear(true)); assert.equal((await state()).entries.length, 0);
-  console.log('PASS application restart restores history, originals, categories, pins, settings and translations; clear respects pins and removes image files');
+  console.log('PASS restart restores history, settings, pins, and translations; cache and scoped cleanup respect history, pins, and original image files');
   console.log('All desktop smoke checks passed.');
 } catch (error) {
   console.error(output.join('').slice(-6000));
