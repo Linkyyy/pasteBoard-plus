@@ -57,6 +57,24 @@ describe('persistent history', () => {
     expect(store.readImage(id)).toEqual(image);
   });
 
+  it('persists the recalculated kind of a legacy path without changing record metadata', () => {
+    const content = 'Box\\Project\\_ テスト資料\\60.検証環境';
+    const store = new HistoryStore(directory);
+    const id = store.addText(content) as string;
+    store.togglePin(id);
+    store.recordCopy(id);
+    const expected = store.entries[0];
+    expect(expected.kind).toBe('path');
+
+    const file = join(directory, 'history.json');
+    const raw = JSON.parse(readFileSync(file, 'utf8'));
+    raw.entries[0].kind = 'text';
+    writeFileSync(file, JSON.stringify(raw));
+
+    expect(new HistoryStore(directory).entries).toEqual([expected]);
+    expect(JSON.parse(readFileSync(file, 'utf8')).entries[0].kind).toBe('path');
+  });
+
   it('restores text, pinned state, categories, and translation after reopening', () => {
     const store = new HistoryStore(directory);
     store.addText('A quiet morning.'); const id = store.entries[0].id;

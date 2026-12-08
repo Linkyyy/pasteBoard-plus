@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { classify } from '../shared/classify';
+import { classify, refreshEntryKind } from '../shared/classify';
 import { DEFAULT_SETTINGS, matchesHistoryCleanup, type AiResult, type ClipboardEntry, type HistoryCleanupOptions, type HistoryCleanupResult, type Settings, type Translation } from '../shared/types';
 import { idSchema, settingsSchema } from './schema';
 
@@ -47,6 +47,12 @@ export class HistoryStore {
         const backup = `${this.file}.recovery-${Date.now()}`;
         renameSync(this.file, backup);
         this.warning = '历史文件无法读取，已保留恢复备份。当前使用新的历史记录。';
+      }
+      const entries = this.data.entries.map(refreshEntryKind);
+      if (entries.some((entry, index) => entry !== this.data.entries[index])) {
+        this.data = { ...this.data, entries };
+        try { this.save(); }
+        catch { this.warning = '历史分类已重新计算，但暂时无法写入历史文件。'; }
       }
     }
   }

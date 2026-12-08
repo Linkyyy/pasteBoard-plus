@@ -183,7 +183,17 @@ test('compact first, management and settings open explicitly, unlimited capacity
   await expect(page.getByTestId('compact-board')).toBeVisible();
   await expect(page.getByText('容量 15000 条')).toBeVisible();
   await page.getByRole('button', { name: '体验示例' }).click();
-  await expect(page.getByTestId('compact-record')).toHaveCount(7);
+  const records = page.getByTestId('compact-record');
+  await expect(records).toHaveCount(9);
+  await page.getByRole('button', { name: '路径', exact: true }).click();
+  await expect(records).toHaveCount(2);
+  await expect(records.first()).toContainText('Brand Guidelines.pdf');
+  await records.first().getByRole('button', { name: '复制：Brand Guidelines.pdf' }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('Brand Guidelines.pdf');
+  await page.getByRole('button', { name: '链接', exact: true }).click();
+  await expect(records).toHaveCount(2);
+  await expect(records.first()).toContainText('https://www.figma.com/community');
+  await page.getByRole('button', { name: '全部', exact: true }).click();
   await page.screenshot({ path: 'test-results/compact.png' });
   await page.getByRole('button', { name: '复制：Design is how it feels.' }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('Design is how it feels.');

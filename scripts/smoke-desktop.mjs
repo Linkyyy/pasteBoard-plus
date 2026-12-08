@@ -96,9 +96,9 @@ try {
     assert.equal(current.entries.find(entry => entry.content === text).kind, kind);
   }
   await writeText('C:\\Users\\Alice\\Documents\\notes.md');
-  const skippedFile = await page.evaluate(() => window.pasteboard.capture());
-  assert.equal(skippedFile.captured, false);
-  assert.equal((await state()).entries.some(entry => entry.kind === 'path'), false);
+  const capturedPath = await page.evaluate(() => window.pasteboard.capture());
+  assert.equal(capturedPath.captured, true);
+  assert.equal((await state()).entries.filter(entry => entry.kind === 'path').length, 1);
   assert.equal((await state()).settings.historyLimit, 0);
   assert.equal((await state()).settings.captureImages, false);
   await page.evaluate(() => window.pasteboard.setWindowMode('compact'));
@@ -111,8 +111,8 @@ try {
   await mkdir('test-results', { recursive: true });
   await page.screenshot({ path: 'test-results/desktop-compact.png' });
   await page.getByRole('button', { name: '管理记录', exact: true }).click();
-  console.log('PASS compact 400x580 default, explicit manager/settings resizing, unlimited default and excluded files');
-  console.log('PASS actual system clipboard: text, URL, code, automatic capture');
+  console.log('PASS compact 400x580 default, explicit manager/settings resizing, unlimited default');
+  console.log('PASS actual system clipboard: text, URL, code, path, automatic capture');
 
   // Exercise the shipped dictionary through the real main-process IPC, with no API key.
   await writeText('bread');

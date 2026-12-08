@@ -1,4 +1,4 @@
-import { classify } from '../shared/classify';
+import { classify, refreshEntryKind } from '../shared/classify';
 import { shortcutProblem } from '../shared/shortcuts';
 import { LocalDictionary, type DictionaryData } from '../shared/local-dictionary';
 import { DEFAULT_SETTINGS, matchesHistoryCleanup, type ClipboardBridge, type ClipboardEntry, type HistoryCleanupOptions, type Snapshot } from '../shared/types';
@@ -31,7 +31,7 @@ function createBrowserBridge(): ClipboardBridge {
     const saved = localStorage.getItem(key);
     if (saved) {
       const data = JSON.parse(saved);
-      if (Array.isArray(data.entries) && Array.isArray(data.categories)) state = { ...state, entries: data.entries, categories: data.categories, settings: { ...DEFAULT_SETTINGS, ...data.settings } };
+      if (Array.isArray(data.entries) && Array.isArray(data.categories)) state = { ...state, entries: data.entries.map(refreshEntryKind), categories: data.categories, settings: { ...DEFAULT_SETTINGS, ...data.settings } };
     }
   } catch { /* Start a new browser preview if local storage is unavailable. */ }
   const callbacks = new Set<(snapshot: Snapshot) => void>();
@@ -50,7 +50,6 @@ function createBrowserBridge(): ClipboardBridge {
   const requireEntry = (id: string) => { const entry = state.entries.find(entry => entry.id === id); if (!entry) throw new Error('记录不存在。'); return entry; };
   const addText = (content: string) => {
     if (!content.trim()) return false;
-    if (classify(content) === 'path') return false;
     if (content.length > 100_000) throw new Error('这段文字超过 100,000 字，未保存。');
     const existing = state.entries.find(entry => entry.content === content && entry.kind !== 'image');
     if (existing) { existing.updatedAt = Date.now(); state.entries = [existing, ...state.entries.filter(entry => entry.id !== existing.id)]; }

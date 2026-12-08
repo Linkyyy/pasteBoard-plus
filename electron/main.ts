@@ -246,15 +246,11 @@ async function capture(manual = false, allowAi = true) {
     const changed = fingerprint !== lastFingerprint;
     if (!changed && !manual) return { captured: false, message: '剪贴板没有变化' };
     if (!changed && clipboardAi?.state === 'ready' && clipboardAi.clipboardUpdated) return { captured: false, message: '这段文字已保存到剪贴板历史' };
-    if (classify(text) === 'path') {
-      clipboardChangedWithoutText();
-      return { captured: false, message: '文件路径不记录' };
-    }
     if (changed) cancelClipboardAi();
     if (text.length > 100_000) { lastFingerprint = fingerprint; throw new Error('这段文字超过 100,000 字，未保存。'); }
     const sourceId = store.addText(text);
     lastFingerprint = fingerprint;
-    if (sourceId && changed && allowAi && settings.captureEnabled && settings.clipboardAiMode !== 'off' && apiKey) {
+    if (sourceId && changed && allowAi && settings.captureEnabled && settings.clipboardAiMode !== 'off' && apiKey && classify(text) !== 'path') {
       startClipboardAi(text, sourceId, fingerprint, settings.clipboardAiMode, settings);
     }
   } else {

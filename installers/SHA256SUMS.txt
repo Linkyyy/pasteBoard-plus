@@ -1,2 +1,2 @@
-9a597ce3c5e9eaf38eda2cde5d9a678233daa8bd34848a8daac3264492fe4354  PasteBoard-Plus-Setup-0.1.11-x64.exe
-a85ba5cfc0bce704df0371c95b87bc346d7814d3ee8217a24a4a235a60472350  PasteBoard-Plus-0.1.11-win-x64.zip
+ef30710ba6067f412ff79f7caa2635bb4d6e48adfa548610a6ad91b6b7eec97b  PasteBoard-Plus-Setup-0.1.12-x64.exe
+612165caee2093e3395c06da0423619fa8d422ea40f3ad6cd4cae077d10385d9  PasteBoard-Plus-0.1.12-win-x64.zip

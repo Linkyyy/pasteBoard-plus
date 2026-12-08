@@ -50,10 +50,14 @@ translateButton.addEventListener('click', () => {
 });
 document.querySelectorAll('[data-tab]').forEach(button => button.addEventListener('click', () => {
   document.querySelectorAll('[data-tab]').forEach(tab => tab.setAttribute('aria-selected', String(tab === button)));
+  const tab = button.dataset.tab;
   document.querySelectorAll('[data-entry]').forEach(entry => {
-    entry.hidden = button.dataset.tab === 'pinned' ? !entry.dataset.pinned : button.dataset.tab === 'translated' ? entry.dataset.entry !== 'bread' : false;
+    if (tab === 'all') entry.hidden = false;
+    else if (tab === 'pinned') entry.hidden = !entry.dataset.pinned;
+    else if (tab === 'translated') entry.hidden = entry.dataset.entry !== 'bread';
+    else entry.hidden = entry.dataset.entry !== tab;
   });
-  if (button.dataset.tab === 'translated') { translation.hidden = false; translateButton.setAttribute('aria-expanded', 'true'); }
+  if (tab === 'translated') { translation.hidden = false; translateButton.setAttribute('aria-expanded', 'true'); }
 }));
 document.querySelectorAll('[data-language]').forEach(button => button.addEventListener('click', () => {
   const japanese = button.dataset.language === 'ja';
