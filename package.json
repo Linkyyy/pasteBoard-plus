@@ -1,7 +1,7 @@
 {
   "name": "pasteboard-plus",
   "productName": "PasteBoard Plus",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "description": "Clipboard history with automatic AI answers and translations.",
   "author": "PasteBoard Plus",
   "license": "MIT",
@@ -83,7 +83,6 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "installerIcon": "build/icon.ico",
       "installerHeader": "build/installerHeader.bmp",
       "installerSidebar": "build/installerSidebar.bmp",
       "shortcutName": "PasteBoard Plus",

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Clipboard, Copy, Image as ImageIcon, LayoutGrid, Pin, Settings2, ShieldCheck, Trash2, X, Languages, LoaderCircle, MoreHorizontal, ChevronDown, Folder, Link } from 'lucide-react';
 import type { Language, Snapshot } from '../shared/types';
 import { LANGUAGES } from '../shared/types';
@@ -17,6 +17,7 @@ export default function CompactBoard({ snapshot, onManage, onSettings, onError }
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [expanded, setExpanded] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
+  const recordsRef = useRef<HTMLDivElement>(null);
   const latestAiId = snapshot.clipboardAi?.state === 'ready' ? snapshot.clipboardAi.entryId : null;
   const records = useMemo(() => snapshot.entries.filter(entry => {
     if (tab === 'all') return true;
@@ -27,7 +28,16 @@ export default function CompactBoard({ snapshot, onManage, onSettings, onError }
     .sort((a, b) => Number(b.id === latestAiId) - Number(a.id === latestAiId) || Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt),
   [snapshot.entries, tab, latestAiId]);
   useEffect(() => { setVisible(40); setFocused(0); }, [tab]);
-  useEffect(() => { document.querySelector(`[data-clipboard-index="${focused}"]`)?.scrollIntoView({ block: 'nearest' }); }, [focused]);
+  useEffect(() => { recordsRef.current?.querySelector(`[data-clipboard-index="${focused}"]`)?.scrollIntoView({ block: 'nearest' }); }, [focused]);
+  // Hiding the desktop window keeps this list mounted between openings.
+  useLayoutEffect(() => {
+    const list = recordsRef.current;
+    if (!list) return;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && list.contains(active)) active.blur();
+    list.scrollTop = 0;
+    setFocused(0);
+  }, [snapshot.compactOpenId]);
   async function action(callback: () => Promise<unknown>) { try { await callback(); } catch (error) { onError(error instanceof Error ? error.message : '操作失败'); } }
   async function paste(id: string, translated = false) { await action(async () => { const result = await bridge.paste(id, translated); if (!result.pasted && !bridge.isDesktop) setNotice(result.message); }); }
   async function translate(id: string) {
@@ -56,7 +66,7 @@ export default function CompactBoard({ snapshot, onManage, onSettings, onError }
     <div className="fluent-section-title"><h1>剪贴板</h1><button onClick={() => setClear(!clear)} disabled={!snapshot.entries.some(entry => !entry.pinned)}>全部清除</button></div>
     {clear && <div className="fluent-inline-confirm"><span>清除所有未置顶记录？</span><button onClick={() => setClear(false)}>取消</button><button onClick={() => void action(async () => { await bridge.clear(false); setClear(false); })}>确认清除</button></div>}
     {(snapshot.warning || snapshot.insertion?.message || notice) && <div className="compact-warning" role="status">{snapshot.warning || snapshot.insertion?.message || notice}</div>}
-    <div className="compact-records fluent-records">{records.length ? records.slice(0, visible).map((entry, index) => <article className={`fluent-record ${focused === index ? 'selected' : ''}`} key={entry.id} data-testid="compact-record" data-clipboard-index={index}>
+    <div className="compact-records fluent-records" ref={recordsRef}>{records.length ? records.slice(0, visible).map((entry, index) => <article className={`fluent-record ${focused === index ? 'selected' : ''}`} key={entry.id} data-testid="compact-record" data-clipboard-index={index}>
       <button className="fluent-record-body" onFocus={() => setFocused(index)} onClick={() => void paste(entry.id)} aria-label={`复制：${titleOf(entry.content, entry.kind)}`} title="点击粘贴到原输入框">
         {entry.image ? <img className="compact-image" src={entry.image.thumbnail} alt="剪贴板图片" /> : <p>{entry.content}</p>}
       </button>

@@ -30,6 +30,7 @@ let captureWarning: string | null = null;
 let clipboardAi: Snapshot['clipboardAi'];
 let aiJob: { controller: AbortController; sourceId: string } | undefined;
 let windowMode: Snapshot['windowMode'] = 'compact';
+let compactOpenId = 0;
 let popupSession: PopupSession | null = null;
 let focusService: WindowsFocus | null = null;
 let focusError: string | null = null;
@@ -51,7 +52,7 @@ function canSecurelyStoreKey() {
 }
 function snapshot(): Snapshot {
   const focusTarget = popupSession?.target;
-  return { windowMode, entries: store.entries, categories: store.categories, settings: store.settings,
+  return { windowMode, compactOpenId, entries: store.entries, categories: store.categories, settings: store.settings,
     hasApiKey: Boolean(apiKey), keyStorage: canSecurelyStoreKey() ? 'secure' : 'session',
     ...shortcuts.status, warning: captureWarning || store.warning, clipboardAi,
     insertion: { supported: process.platform === 'win32' && !focusError, hasTarget: hasFocusTarget(focusTarget), caretLocated: Boolean(focusTarget?.caretLocated), message: focusError } };
@@ -122,7 +123,10 @@ async function openCompact() {
     } catch (error) { focusError = error instanceof Error ? error.message : '无法读取输入光标。'; }
   }
   if (generation !== opening) return;
-  openingPending = false; setWindowMode('compact', focusTarget, fallback); showWindow();
+  openingPending = false;
+  compactOpenId = generation;
+  setWindowMode('compact', focusTarget, fallback);
+  showWindow();
 }
 function toggleWindow() { if ((window?.isVisible() && windowMode === 'compact') || openingPending) { opening++; openingPending = false; window?.hide(); } else void openCompact(); }
 async function typeClipboardText() {

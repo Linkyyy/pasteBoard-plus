@@ -351,6 +351,17 @@ try {
     await window.pasteboard.saveSettings({ ...settings, apiEndpoint: 'https://api.deepseek.com/v1', apiModel: 'deepseek-chat' });
   });
   assert.equal((await state()).hasApiKey, false, 'Changing API endpoints must clear an unreplaced key');
+  const recordsList = page.locator('.compact-records');
+  for (let reopening = 0; reopening < 2; reopening++) {
+    const lastRecord = page.getByTestId('compact-record').last();
+    await lastRecord.locator('.fluent-record-body').focus();
+    assert(await recordsList.evaluate(list => list.scrollTop > 0), 'Older records must scroll out of the default view');
+    await page.evaluate(() => window.pasteboard.windowAction('hide'));
+    await page.evaluate(() => window.pasteboard.setWindowMode('compact'));
+    await page.waitForFunction(() => document.querySelector('.compact-records')?.scrollTop === 0);
+    assert.equal(await page.getByTestId('compact-record').first().getAttribute('class'), 'fluent-record selected');
+  }
+  console.log('PASS reopening the clipboard twice returns the list and selection to the top');
   await page.evaluate(() => window.pasteboard.windowAction('hide'));
   assert.equal(await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()), false);
   await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].show());

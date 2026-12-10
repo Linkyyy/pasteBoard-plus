@@ -66,6 +66,7 @@ export interface Settings {
 export interface SettingsInput extends Settings { apiKey?: string; clearApiKey?: boolean }
 export interface Snapshot {
   windowMode: 'compact' | 'manager';
+  compactOpenId?: number;
   entries: ClipboardEntry[];
   categories: Category[];
   settings: Settings;

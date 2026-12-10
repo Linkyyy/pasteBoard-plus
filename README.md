@@ -2,13 +2,13 @@
 
 给每一次复制，一个好去处。一个类似 Windows + V 的桌面剪贴板，基于 Electron、React 和 TypeScript，主要面向 Windows，也可在 macOS / Linux 上开发运行。
 
-## 下载 v0.1.12
+## 下载 v0.1.13
 
-- Windows x64 安装版支持选择安装位置。[下载 EXE](installers/PasteBoard-Plus-Setup-0.1.12-x64.exe?raw=true)
-- 便携版完整解压后运行 `PasteBoard Plus.exe`。[下载 ZIP](installers/PasteBoard-Plus-0.1.12-win-x64.zip?raw=true)
+- Windows x64 安装版支持选择安装位置。[下载 EXE](installers/PasteBoard-Plus-Setup-0.1.13-x64.exe?raw=true)
+- 便携版完整解压后运行 `PasteBoard Plus.exe`。[下载 ZIP](installers/PasteBoard-Plus-0.1.13-win-x64.zip?raw=true)
 - 下载后可核对文件完整性。[SHA-256 校验文件](installers/SHA256SUMS.txt)
 
-v0.1.12 支持记录带空格和日文目录名的相对路径，启动时会重新分类旧记录。剪贴板小窗口新增「路径」和「链接」筛选。 [项目官网](https://pasteboard-plus.vercel.app/)
+v0.1.13 将安装程序和安装向导的 Logo 统一为应用的橙色 Logo。每次用快捷键唤出剪贴板小窗口时，列表都会回到顶部。 [项目官网](https://pasteboard-plus.vercel.app/)
 
 v0.1.11 新增缓存与历史清理。在「设置 → 常规与历史 → 清理缓存」中，可清理应用缓存、按时间或类型清理历史，或清理全部历史。确认前会显示待删除条数，默认保留置顶记录。
 
@@ -65,7 +65,7 @@ npm run dist:win     # Windows x64 安装程序 + 便携 ZIP
 npm run pack         # 当前平台的未压缩应用目录
 ```
 
-Windows 安装程序输出到 `release/PasteBoard-Plus-Setup-0.1.12-x64.exe`，可选择安装位置并创建桌面快捷方式。便携包输出到 `release/PasteBoard-Plus-0.1.12-win-x64.zip`。解压整个 ZIP 后运行 `PasteBoard Plus.exe`。Windows 输入辅助服务使用系统自带的 Windows PowerShell / .NET Framework，无需安装开发 SDK。v0.1.4 修正了自绘输入控件未暴露 Edit / ValuePattern 时误报“未找到原输入框”的判断；仅无法获取精确光标不再阻止粘贴。粘贴前仍检查原窗口、进程及焦点身份，目标改变时拒绝发送。
+Windows 安装程序输出到 `release/PasteBoard-Plus-Setup-0.1.13-x64.exe`，可选择安装位置并创建桌面快捷方式。便携包输出到 `release/PasteBoard-Plus-0.1.13-win-x64.zip`。解压整个 ZIP 后运行 `PasteBoard Plus.exe`。Windows 输入辅助服务使用系统自带的 Windows PowerShell / .NET Framework，无需安装开发 SDK。v0.1.4 修正了自绘输入控件未暴露 Edit / ValuePattern 时误报“未找到原输入框”的判断；仅无法获取精确光标不再阻止粘贴。粘贴前仍检查原窗口、进程及焦点身份，目标改变时拒绝发送。
 
 浏览器预览明确标注其模式：只能在点击「捕获剪贴板」时读取浏览器获准访问的文字，历史保存在此浏览器中。示例须手动载入；不会把示例加入桌面历史。系统全局快捷键、自动监听和 AI 请求由桌面版提供。
 

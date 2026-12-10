@@ -1,8 +1,8 @@
 {
-  "version": "0.1.12",
+  "version": "0.1.13",
   "repository": "https://github.com/Linkyyy/pasteBoard-plus",
-  "installerSize": "107.36 MiB",
+  "installerSize": "107.22 MiB",
   "portableSize": "135.96 MiB",
-  "installerSha256": "ef30710ba6067f412ff79f7caa2635bb4d6e48adfa548610a6ad91b6b7eec97b",
-  "portableSha256": "612165caee2093e3395c06da0423619fa8d422ea40f3ad6cd4cae077d10385d9"
+  "installerSha256": "7c69fc0d9ed74bda47a4f2564e7ecaed7bc167fc6790a6fd315d481bdd83b64c",
+  "portableSha256": "4c331195f565b3620eeab537bfc5d8964100a620cd5c90cede6a89e9ca178a9d"
 }
